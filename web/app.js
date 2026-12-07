@@ -122,7 +122,7 @@ function ask({ title, message = '', ok = '確定', cancel = '取消', danger = f
     const accept = () => done(ctrl ? ctrl.value : true);
     o.addEventListener('click', accept);
     if (ctrl && input) {
-      ctrl.addEventListener('keydown', (e) => { if (e.key === 'Enter') accept(); });
+      ctrl.addEventListener('keydown', (e) => { if (isDoneEnter(e)) accept(); });
     }
     btns.appendChild(o);
     dlg.oncancel = (e) => { e.preventDefault(); done(false); };
@@ -591,7 +591,9 @@ el.mark.addEventListener('pointerup', () => {
 });
 el.mark.addEventListener('pointerleave', cancelPress);
 el.mark.addEventListener('pointercancel', cancelPress);
-el.note.addEventListener('keydown', (e) => { if (e.key === 'Enter') doMark(); });
+// 注音、倉頡選字時按的 Enter 不算打完
+const isDoneEnter = (e) => e.key === 'Enter' && !e.isComposing && e.keyCode !== 229;
+el.note.addEventListener('keydown', (e) => { if (isDoneEnter(e)) doMark(); });
 
 // ── 暫停 / 結束 ───────────────────────────────────────────────────────
 el.pause.addEventListener('click', () => {
@@ -1389,7 +1391,7 @@ async function openDetail(id, courseName, keepTab) {
       toast('名稱已存');
     } catch (e) { toast('儲存失敗：' + e.message); }
   });
-  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
+  name.addEventListener('keydown', (e) => { if (isDoneEnter(e)) name.blur(); });
   body.appendChild(name);
 
   const metaBits = [new Date(s.started_at).toLocaleString('zh-TW',
@@ -1403,9 +1405,13 @@ async function openDetail(id, courseName, keepTab) {
 
   if (busy) {
     renderJobCard(body, d);
-    detailPoll = setTimeout(() => {
-      if (el.detail.classList.contains('show') && state.detailId === id) openDetail(id, courseName, true);
-    }, 4000);
+    // 正在打名稱時不要重畫，不然輸入框被換掉會觸發儲存、打字被打斷
+    const tick = () => {
+      if (!el.detail.classList.contains('show') || state.detailId !== id) return;
+      if (document.activeElement === name) { detailPoll = setTimeout(tick, 4000); return; }
+      openDetail(id, courseName, true);
+    };
+    detailPoll = setTimeout(tick, 4000);
     return;                      // 處理中沒有內容可看
   }
   if (d.job.status === 'failed') renderFailedCard(body, d, id, courseName);
@@ -2421,7 +2427,7 @@ async function saveLiveName() {
     if (state.sessionId === sid && state.pendingName === name) state.pendingName = '';
   } catch (e) { /* 重連時再試，結束後也能在紀錄裡改 */ }
 }
-$('live-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+$('live-name').addEventListener('keydown', (e) => { if (isDoneEnter(e)) e.target.blur(); });
 
 function micHelp(e) {
   if (e && e.name === 'NotAllowedError') {
